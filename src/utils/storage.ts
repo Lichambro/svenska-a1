@@ -133,8 +133,8 @@ export function reviewSRSCard(
     interval = reps === 0 ? 1 : Math.max(1, Math.round(interval * 1.2));
     reps += 1;
   } else if (quality === 3) {
-    if (reps === 0) interval = 1;
-    else if (reps === 1) interval = 3;
+    if (reps === 0) interval = 3;
+    else if (reps === 1) interval = 6;
     else interval = Math.round(interval * ease);
     reps += 1;
   } else {
@@ -158,8 +158,8 @@ export function reviewSRSCard(
 }
 
 export function previewNextInterval(existing: SRSRecord | undefined, quality: 1 | 2 | 3 | 4): string {
-  if (quality === 1) return '10 хв';
+  if (quality === 1) return 'через 10 хв';
   const sim = reviewSRSCard(existing, 'preview', quality);
-  if (sim.interval <= 1) return '1 дн';
-  return `${sim.interval} дн`;
+  if (sim.interval <= 1) return 'завтра';
+  return `через ${sim.interval} дн`;
 }

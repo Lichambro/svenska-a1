@@ -452,29 +452,25 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
               <div
                 style={{
                   textAlign: 'center',
-                  fontSize: 12,
+                  fontSize: 13,
                   color: 'var(--text-muted)',
                   fontWeight: 600,
                 }}
               >
-                Наскільки добре ви знали це слово? (покажемо знову через:)
+                Запам’ятали це слово?
               </div>
               <div className="srs-grid">
                 <button type="button" className="srs-btn srs-again" onClick={() => handleRate(1)}>
-                  <span>Не згадав</span>
+                  <span>Ще вчу</span>
                   <small>{previewNextInterval(progress.srs[currentCard.id], 1)}</small>
                 </button>
                 <button type="button" className="srs-btn srs-hard" onClick={() => handleRate(2)}>
-                  <span>Важко</span>
+                  <span>Сумніваюсь</span>
                   <small>{previewNextInterval(progress.srs[currentCard.id], 2)}</small>
                 </button>
-                <button type="button" className="srs-btn srs-good" onClick={() => handleRate(3)}>
-                  <span>Пам’ятаю</span>
+                <button type="button" className="srs-btn srs-easy" onClick={() => handleRate(3)}>
+                  <span>Знаю!</span>
                   <small>{previewNextInterval(progress.srs[currentCard.id], 3)}</small>
-                </button>
-                <button type="button" className="srs-btn srs-easy" onClick={() => handleRate(4)}>
-                  <span>Легко!</span>
-                  <small>{previewNextInterval(progress.srs[currentCard.id], 4)}</small>
                 </button>
               </div>
             </div>
