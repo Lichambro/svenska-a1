@@ -115,6 +115,11 @@ button {
   background: none;
   padding: 0;
   touch-action: manipulation;
+  outline: none;
+}
+
+button:focus-visible {
+  box-shadow: 0 0 0 3px var(--blue-light);
 }
 
 button:active {

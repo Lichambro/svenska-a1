@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, CheckCircle2, RotateCcw } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  RotateCcw,
+} from 'lucide-react';
 import { allWords, courseData } from '../data/course';
-import type { UserProgress, WordItem } from '../types/course';
+import type { PartOfSpeech, UserProgress, WordItem } from '../types/course';
 import { AudioButton } from '../components/AudioButton';
 import { speakSwedish } from '../utils/speech';
 import { previewNextInterval } from '../utils/storage';
@@ -15,6 +22,17 @@ interface FlashcardsViewProps {
 
 type ScopeMode = 'due' | 'day' | 'nouns' | 'verbs' | 'all';
 
+const POS_LABELS: Record<PartOfSpeech, string> = {
+  noun: 'іменник',
+  verb: 'дієслово',
+  adj: 'прикметник',
+  pronoun: 'займенник',
+  number: 'число',
+  ordinal: 'порядковий',
+  phrase: 'фраза',
+  other: 'слово',
+};
+
 export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   progress,
   initialDayFilter,
@@ -27,6 +45,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   );
   const [flipped, setFlipped] = useState(false);
   const [cursor, setCursor] = useState(0);
+  const [extraPractice, setExtraPractice] = useState(false);
   const [dragX, setDragX] = useState(0);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
@@ -37,39 +56,48 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
       setSelectedDay(initialDayFilter);
       setCursor(0);
       setFlipped(false);
+      setExtraPractice(false);
     }
   }, [initialDayFilter]);
 
-  const deck: WordItem[] = useMemo(() => {
-    const now = Date.now();
-    // Prioritize words from completed days + next 3 days when in 'due' mode, or all words if none completed
-    const maxUnlockedDay =
+  const maxUnlockedDay = useMemo(
+    () =>
       progress.completedDays.length > 0
         ? Math.min(80, Math.max(...progress.completedDays) + 3)
-        : 15;
+        : 15,
+    [progress.completedDays]
+  );
 
-    let pool: WordItem[];
+  const deck: WordItem[] = useMemo(() => {
+    const now = Date.now();
+
     if (scope === 'day') {
-      pool = courseData.days.find((d) => d.day === selectedDay)?.words ?? [];
-    } else if (scope === 'nouns') {
-      pool = allWords.filter((w) => w.pos === 'noun');
-    } else if (scope === 'verbs') {
-      pool = allWords.filter((w) => w.pos === 'verb');
-    } else if (scope === 'all') {
-      pool = allWords;
-    } else {
-      // 'due': words due now (or unseen up to maxUnlockedDay)
-      const unlocked = allWords.filter((w) => w.day <= maxUnlockedDay);
-      const due = unlocked.filter((w) => {
-        const rec = progress.srs[w.id];
-        return !rec || rec.dueAt <= now;
-      });
-      pool = due.length > 0 ? due : unlocked.slice(0, 20);
+      return courseData.days.find((d) => d.day === selectedDay)?.words ?? [];
     }
-    return pool;
-  }, [scope, selectedDay, progress.completedDays, progress.srs]);
+    if (scope === 'nouns') {
+      return allWords.filter((w) => w.pos === 'noun');
+    }
+    if (scope === 'verbs') {
+      return allWords.filter((w) => w.pos === 'verb');
+    }
+    if (scope === 'all') {
+      return allWords;
+    }
 
-  const currentCard = deck[cursor % Math.max(1, deck.length)];
+    // 'due': words due now (or unseen up to maxUnlockedDay)
+    const unlocked = allWords.filter((w) => w.day <= maxUnlockedDay);
+    const due = unlocked.filter((w) => {
+      const rec = progress.srs[w.id];
+      return !rec || rec.dueAt <= now;
+    });
+    if (due.length === 0 && extraPractice) {
+      return unlocked.slice(0, 20);
+    }
+    return due;
+  }, [scope, selectedDay, maxUnlockedDay, progress.srs, extraPractice]);
+
+  const safeIndex = deck.length > 0 ? cursor % deck.length : 0;
+  const currentCard = deck[safeIndex];
 
   useEffect(() => {
     if (currentCard && progress.settings.autoSpeak && !progress.settings.reverseCards) {
@@ -82,7 +110,28 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
     onReviewCard(currentCard.id, quality);
     setFlipped(false);
     setDragX(0);
-    setCursor((c) => (c + 1 < deck.length ? c + 1 : 0));
+    if (scope === 'due' && !extraPractice) {
+      // In 'due' mode, a rated card (>1) leaves the due queue, so keep cursor pointing at the next item
+      if (quality === 1) {
+        setCursor((c) => (c + 1 < deck.length ? c + 1 : 0));
+      } else {
+        setCursor((c) => (deck.length > 1 ? c % (deck.length - 1) : 0));
+      }
+    } else {
+      setCursor((c) => (c + 1 < deck.length ? c + 1 : 0));
+    }
+  };
+
+  const goPrev = () => {
+    if (deck.length === 0) return;
+    setFlipped(false);
+    setCursor((c) => (c - 1 + deck.length) % deck.length);
+  };
+
+  const goNext = () => {
+    if (deck.length === 0) return;
+    setFlipped(false);
+    setCursor((c) => (c + 1) % deck.length);
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -114,16 +163,21 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
   const reverse = progress.settings.reverseCards;
   const dueCount = useMemo(() => {
     const now = Date.now();
-    return Object.values(progress.srs).filter((r) => r.dueAt <= now).length;
-  }, [progress.srs]);
+    return allWords
+      .filter((w) => w.day <= maxUnlockedDay)
+      .filter((w) => {
+        const rec = progress.srs[w.id];
+        return !rec || rec.dueAt <= now;
+      }).length;
+  }, [maxUnlockedDay, progress.srs]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="row-between">
         <div>
-          <h2 style={{ margin: 0, fontSize: 20 }}>Картки (SRS)</h2>
+          <h2 style={{ margin: 0, fontSize: 20 }}>Картки (повторення)</h2>
           <div className="brand-sub">
-            Свайп вправо = Знаю • Вліво = Ще вчу • Тап = Перевернути
+            Тап по картці — переклад • Свайп вправо — знаю, вліво — ще вчу
           </div>
         </div>
         <button
@@ -142,6 +196,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
           className={`chip ${scope === 'due' ? 'active' : ''}`}
           onClick={() => {
             setScope('due');
+            setExtraPractice(false);
             setCursor(0);
             setFlipped(false);
           }}
@@ -227,16 +282,36 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
       )}
 
       {!currentCard ? (
-        <div className="card" style={{ textAlign: 'center', padding: 30 }}>
-          <CheckCircle2 size={36} color="var(--green)" style={{ marginBottom: 8 }} />
-          <div style={{ fontWeight: 700, fontSize: 17 }}>У цьому наборі поки немає слів</div>
-          <p className="brand-sub">Оберіть інший день або режим «На сьогодні».</p>
+        <div className="card" style={{ textAlign: 'center', padding: 28 }}>
+          <CheckCircle2 size={40} color="var(--green)" style={{ marginBottom: 8 }} />
+          <div style={{ fontWeight: 800, fontSize: 18 }}>
+            {scope === 'due'
+              ? 'Усі слова на сьогодні повторено!'
+              : 'У цьому наборі поки немає слів'}
+          </div>
+          <p className="brand-sub" style={{ margin: '8px 0 16px' }}>
+            {scope === 'due'
+              ? 'Розумний інтервал нагадає про них у потрібний день (або пройдіть наступний урок, щоб відкрити нові слова).'
+              : 'Оберіть інший день або фільтр.'}
+          </p>
+          {scope === 'due' && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setExtraPractice(true);
+                setCursor(0);
+              }}
+            >
+              <RotateCcw size={16} /> Повторити ще поза планом
+            </button>
+          )}
         </div>
       ) : (
         <>
           <div className="row-between" style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             <span>
-              Картка {(cursor % deck.length) + 1} з {deck.length}
+              Картка {safeIndex + 1} з {deck.length}
             </span>
             <span className="badge badge-pos">Dag {currentCard.day}</span>
           </div>
@@ -263,7 +338,13 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                 {dragX < -35 && (
                   <span
                     className="badge"
-                    style={{ position: 'absolute', top: 16, left: 16, background: 'var(--red-bg)', color: 'var(--red)' }}
+                    style={{
+                      position: 'absolute',
+                      top: 16,
+                      left: 16,
+                      background: 'var(--red-bg)',
+                      color: 'var(--red)',
+                    }}
                   >
                     ← Ще вчу
                   </span>
@@ -271,11 +352,15 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
 
                 <div className="row-wrap" style={{ justifyContent: 'center' }}>
                   {currentCard.gender && (
-                    <span className={`badge ${currentCard.gender === 'en' ? 'badge-en' : 'badge-ett'}`}>
+                    <span
+                      className={`badge ${
+                        currentCard.gender === 'en' ? 'badge-en' : 'badge-ett'
+                      }`}
+                    >
                       {currentCard.gender}-слово
                     </span>
                   )}
-                  <span className="badge badge-pos">{currentCard.pos}</span>
+                  <span className="badge badge-pos">{POS_LABELS[currentCard.pos]}</span>
                 </div>
 
                 <div className="flashcard-main">
@@ -287,7 +372,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                 )}
 
                 <div className="flashcard-sub" style={{ marginTop: 6 }}>
-                  Натисніть на картку, щоб перевірити себе
+                  Натисніть на картку, щоб побачити переклад
                 </div>
               </div>
 
@@ -344,36 +429,56 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
             </div>
           </div>
 
-          <div className="srs-grid">
-            <button type="button" className="srs-btn srs-again" onClick={() => handleRate(1)}>
-              <span>Знову</span>
-              <small>{previewNextInterval(progress.srs[currentCard.id], 1)}</small>
-            </button>
-            <button type="button" className="srs-btn srs-hard" onClick={() => handleRate(2)}>
-              <span>Важко</span>
-              <small>{previewNextInterval(progress.srs[currentCard.id], 2)}</small>
-            </button>
-            <button type="button" className="srs-btn srs-good" onClick={() => handleRate(3)}>
-              <span>Добре</span>
-              <small>{previewNextInterval(progress.srs[currentCard.id], 3)}</small>
-            </button>
-            <button type="button" className="srs-btn srs-easy" onClick={() => handleRate(4)}>
-              <span>Легко</span>
-              <small>{previewNextInterval(progress.srs[currentCard.id], 4)}</small>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            style={{ alignSelf: 'center' }}
-            onClick={() => {
-              setCursor(0);
-              setFlipped(false);
-            }}
-          >
-            <RotateCcw size={14} /> Почати набір спочатку
-          </button>
+          {!flipped ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                onClick={() => setFlipped(true)}
+              >
+                <Eye size={18} /> Показати переклад
+              </button>
+              <div className="row-between">
+                <button type="button" className="btn btn-soft btn-sm" onClick={goPrev}>
+                  <ChevronLeft size={16} /> Попередня
+                </button>
+                <button type="button" className="btn btn-soft btn-sm" onClick={goNext}>
+                  Пропустити <ChevronRight size={16} />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div
+                style={{
+                  textAlign: 'center',
+                  fontSize: 12,
+                  color: 'var(--text-muted)',
+                  fontWeight: 600,
+                }}
+              >
+                Наскільки добре ви знали це слово? (покажемо знову через:)
+              </div>
+              <div className="srs-grid">
+                <button type="button" className="srs-btn srs-again" onClick={() => handleRate(1)}>
+                  <span>Не згадав</span>
+                  <small>{previewNextInterval(progress.srs[currentCard.id], 1)}</small>
+                </button>
+                <button type="button" className="srs-btn srs-hard" onClick={() => handleRate(2)}>
+                  <span>Важко</span>
+                  <small>{previewNextInterval(progress.srs[currentCard.id], 2)}</small>
+                </button>
+                <button type="button" className="srs-btn srs-good" onClick={() => handleRate(3)}>
+                  <span>Пам’ятаю</span>
+                  <small>{previewNextInterval(progress.srs[currentCard.id], 3)}</small>
+                </button>
+                <button type="button" className="srs-btn srs-easy" onClick={() => handleRate(4)}>
+                  <span>Легко!</span>
+                  <small>{previewNextInterval(progress.srs[currentCard.id], 4)}</small>
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>
