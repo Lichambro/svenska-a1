@@ -448,29 +448,23 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
               </div>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div
-                style={{
-                  textAlign: 'center',
-                  fontSize: 13,
-                  color: 'var(--text-muted)',
-                  fontWeight: 600,
-                }}
-              >
-                Запам’ятали це слово?
-              </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div className="srs-grid">
                 <button type="button" className="srs-btn srs-again" onClick={() => handleRate(1)}>
-                  <span>Ще вчу</span>
+                  <span>← Ще вчу</span>
                   <small>{previewNextInterval(progress.srs[currentCard.id], 1)}</small>
                 </button>
-                <button type="button" className="srs-btn srs-hard" onClick={() => handleRate(2)}>
-                  <span>Сумніваюсь</span>
-                  <small>{previewNextInterval(progress.srs[currentCard.id], 2)}</small>
-                </button>
                 <button type="button" className="srs-btn srs-easy" onClick={() => handleRate(3)}>
-                  <span>Знаю!</span>
+                  <span>Знаю! →</span>
                   <small>{previewNextInterval(progress.srs[currentCard.id], 3)}</small>
+                </button>
+              </div>
+              <div className="row-between">
+                <button type="button" className="btn btn-soft btn-sm" onClick={goPrev}>
+                  <ChevronLeft size={16} /> Попередня
+                </button>
+                <button type="button" className="btn btn-soft btn-sm" onClick={goNext}>
+                  Пропустити <ChevronRight size={16} />
                 </button>
               </div>
             </div>
